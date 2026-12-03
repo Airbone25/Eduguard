@@ -8,15 +8,38 @@ from app.core.enums import InterventionStatus
 from app.db.session import get_db
 from app.models import User
 from app.schemas.intervention import (
+    ActionComplete,
+    ActionItemUpdate,
     InterventionCreate,
+    InterventionOutcomeCreate,
     InterventionPatch,
     InterventionResponse,
     InterventionUpdateCreate,
     InterventionUpdateResponse,
+    ReminderFeed,
+    TemplateOutcome,
 )
 from app.services import intervention_service as service
 
 router = APIRouter(prefix="/teacher", tags=["interventions"])
+
+
+@router.get("/intervention-outcomes", response_model=list[TemplateOutcome])
+def intervention_outcomes(
+    course_offering_id: UUID | None = None,
+    teacher: User = Depends(require_teacher),
+    db: Session = Depends(get_db),
+):
+    return service.template_outcomes(db, teacher, course_offering_id)
+
+
+@router.get("/intervention-reminders", response_model=ReminderFeed)
+def reminders(
+    course_offering_id: UUID | None = None,
+    teacher: User = Depends(require_teacher),
+    db: Session = Depends(get_db),
+):
+    return service.reminders(db, teacher, course_offering_id)
 
 
 @router.get("/interventions", response_model=list[InterventionResponse])
@@ -104,6 +127,34 @@ def updates(
     return service.list_updates(db, teacher, intervention_id, limit, offset)
 
 
+@router.patch(
+    "/interventions/{intervention_id}/actions/{action_id}",
+    response_model=InterventionResponse,
+)
+def update_action(
+    intervention_id: UUID,
+    action_id: str,
+    data: ActionItemUpdate,
+    teacher: User = Depends(require_teacher),
+    db: Session = Depends(get_db),
+):
+    return service.update_action(db, teacher, intervention_id, action_id, data)
+
+
+@router.post(
+    "/interventions/{intervention_id}/actions/{action_id}/complete",
+    response_model=InterventionResponse,
+)
+def complete_action(
+    intervention_id: UUID,
+    action_id: str,
+    data: ActionComplete,
+    teacher: User = Depends(require_teacher),
+    db: Session = Depends(get_db),
+):
+    return service.complete_action(db, teacher, intervention_id, action_id, data)
+
+
 @router.post("/interventions/{intervention_id}/complete", response_model=InterventionResponse)
 def complete_intervention(
     intervention_id: UUID,
@@ -111,3 +162,13 @@ def complete_intervention(
     db: Session = Depends(get_db),
 ):
     return service.complete_intervention(db, teacher, intervention_id)
+
+
+@router.post("/interventions/{intervention_id}/outcome", response_model=InterventionResponse)
+def record_outcome(
+    intervention_id: UUID,
+    data: InterventionOutcomeCreate,
+    teacher: User = Depends(require_teacher),
+    db: Session = Depends(get_db),
+):
+    return service.record_outcome(db, teacher, intervention_id, data)

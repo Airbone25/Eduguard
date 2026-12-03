@@ -333,6 +333,7 @@ predictions and interventions so every dashboard has populated states, come from
 | Predictions | `/teacher/students/{id}/predictions`, `/teacher/classes/{id}/predictions` | run inference, list history |
 | Explainability | prediction `contributions`, `/teacher/predictions/what-if` | per-feature attributions, counterfactual simulator |
 | Interventions | `/teacher/.../interventions*` | create, list, read, update, timeline, complete |
+| Action tracking | `/teacher/interventions/{id}/actions/{action_id}*`, `/teacher/intervention-reminders` | complete/skip trackable actions, computed reminders, goal evaluation |
 | Student | `/student/me/*` | dashboard, progress, visible interventions, goals |
 | Imports | `/admin/imports*` | CSV import for students and weekly records |
 | Templates | `/admin/intervention-templates*` | school and global template management |

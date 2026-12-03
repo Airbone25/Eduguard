@@ -1,9 +1,13 @@
-from uuid import UUID
+﻿from uuid import UUID
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.models import InterventionTemplate
+from app.services.action_plan_service import recommend_dynamic
+
+MIN_MATCH_SCORE = 0.15
+MAX_RECOMMENDATIONS = 3
 
 
 def available_templates(db: Session, school_id: UUID) -> list[InterventionTemplate]:
@@ -17,29 +21,71 @@ def available_templates(db: Session, school_id: UUID) -> list[InterventionTempla
         )
         .order_by(InterventionTemplate.name)
     ).all()
-    # A school's same-name override can customize or disable a global default.
     by_name = {row.name: row for row in rows if row.school_id is None}
     by_name.update({row.name: row for row in rows if row.school_id == school_id})
     return [by_name[name] for name in sorted(by_name)]
 
 
-def recommend(db: Session, school_id: UUID, signals: list[dict]) -> list[dict]:
-    factors = {signal["factor"]: signal["severity"] for signal in signals}
+def _template_recommendations(db: Session, school_id: UUID, signals: list[dict]) -> list[dict]:
+    strongest = {}
+    for signal in signals:
+        factor = signal["factor"]
+        current = strongest.get(factor)
+        if current is None or signal["severity"] > current["severity"]:
+            strongest[factor] = signal
     result = []
     for template in available_templates(db, school_id):
         if not template.is_active:
             continue
-        weights = template.tags
-        score = sum(factors.get(tag, 0) * weight for tag, weight in weights.items())
-        if score <= 0:
+        matches = []
+        for factor, weight in template.tags.items():
+            signal = strongest.get(factor)
+            if signal is None or weight <= 0:
+                continue
+            matches.append(
+                {
+                    "factor": factor,
+                    "signal": signal.get("code", factor),
+                    "severity": round(signal["severity"], 6),
+                    "weight": weight,
+                    "contribution": signal["severity"] * weight,
+                    "message": signal["message"],
+                }
+            )
+        score = sum(match["contribution"] for match in matches)
+        if score <= MIN_MATCH_SCORE:
             continue
-        reason = max(signals, key=lambda s: factors[s["factor"]] * weights.get(s["factor"], 0))
+        reason = max(matches, key=lambda match: match["contribution"])["message"]
+        breakdown = [
+            {key: value for key, value in match.items() if key != "message"} for match in matches
+        ]
         result.append(
             {
                 "template_id": str(template.id),
                 "name": template.name,
+                "description": template.description,
                 "match_score": round(score, 6),
-                "reason": reason["message"],
+                "reason": reason,
+                "breakdown": breakdown,
+                "steps": list(template.steps or []),
+                "success_metric": template.success_metric,
+                "default_goal_definition": dict(template.default_goal_definition or {}),
+                "source": "template",
+                "focus_areas": [m["factor"] for m in matches],
             }
         )
-    return sorted(result, key=lambda r: (-r["match_score"], r["name"]))[:3]
+    return sorted(result, key=lambda row: (-row["match_score"], row["name"]))
+
+
+def recommend(
+    db: Session,
+    school_id: UUID,
+    signals: list[dict],
+    features: dict | None = None,
+) -> list[dict]:
+    """Generate plans from composable action blocks.
+
+    Templates remain an explicit catalogue for manual plans, but they no longer
+    drive automatic recommendations: action blocks are the single generator.
+    """
+    return recommend_dynamic(signals, features or {})[:MAX_RECOMMENDATIONS]

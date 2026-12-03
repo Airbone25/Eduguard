@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.enums import EnrollmentStatus, Role
 from app.core.exceptions import APIError
 from app.core.permissions import teacher_has_course_access
+from app.ml.model_loader import LoadedModel
 from app.models import Enrollment, StudentProfile, User, WeeklyRecord
 from app.schemas.weekly_record import WeeklyData, WeeklyItem
 from app.services.common import audit, transaction
@@ -16,7 +17,7 @@ from app.services.common import audit, transaction
 def authorized_enrollment(
     db: Session, teacher: User, student_id: UUID, course_id: UUID
 ) -> Enrollment:
-    if not teacher_has_course_access(db, teacher, course_id):
+    if teacher.role != Role.SCHOOL_ADMIN and not teacher_has_course_access(db, teacher, course_id):
         raise APIError(404, "COURSE_NOT_FOUND", "Course not found.")
     row = db.scalar(
         select(Enrollment)
@@ -88,7 +89,14 @@ def write_one(
     return record
 
 
-def save_records(db: Session, teacher: User, records: list[WeeklyItem]) -> list[WeeklyRecord]:
+def save_records(
+    db: Session,
+    teacher: User,
+    records: list[WeeklyItem],
+    *,
+    model: LoadedModel | None = None,
+    source: str = "manual",
+) -> list[WeeklyRecord]:
     with transaction(db):
         for data in records:
             enrollment = authorized_enrollment(
@@ -99,10 +107,25 @@ def save_records(db: Session, teacher: User, records: list[WeeklyItem]) -> list[
         # Stable locking order prevents crossed batch requests from deadlocking.
         keyed = sorted(records, key=lambda r: (r.student_id, r.course_offering_id, r.week_start))
         result = {
-            (r.student_id, r.course_offering_id, r.week_start): write_one(db, teacher, r)
+            (r.student_id, r.course_offering_id, r.week_start): write_one(
+                db, teacher, r, source=source
+            )
             for r in keyed
         }
-    return [result[(r.student_id, r.course_offering_id, r.week_start)] for r in records]
+        rows = [result[(r.student_id, r.course_offering_id, r.week_start)] for r in records]
+        if rows:
+            from app.services.intervention_service import evaluate_open_interventions
+
+            evaluate_open_interventions(
+                db,
+                teacher,
+                sorted({(row.student_id, row.course_offering_id) for row in rows}),
+            )
+        if model is not None and rows:
+            from app.services.prediction_service import refresh_predictions_for_records
+
+            refresh_predictions_for_records(db, teacher, rows, model)
+    return rows
 
 
 def list_records(

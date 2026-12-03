@@ -564,6 +564,104 @@ def test_intervention_updates_are_tenant_scoped_and_paginated(client, db, demo, 
     assert client.get(f"{path}/updates", headers=headers, params={"limit": 0}).status_code == 422
 
 
+def test_action_tracking_completion_and_reminders(client, db, demo, auth_headers):
+    headers = auth_headers("teacher")
+    student, course = add_history(db, demo.id)
+    overdue = (date.today() - timedelta(days=3)).isoformat()
+    future = (date.today() + timedelta(days=30)).isoformat()
+    created = create_intervention(
+        client,
+        headers,
+        student,
+        course,
+        goal_definition={"attendance_target": 100},
+        plan_steps=[
+            {
+                "id": "call-home",
+                "title": "Call home and log the reason for absence",
+                "type": "contact",
+                "owner": "teacher",
+                "due_date": overdue,
+            },
+            {
+                "id": "practice",
+                "title": "Complete two practice sets",
+                "type": "practice",
+                "owner": "student",
+                "due_date": future,
+            },
+        ],
+    )
+    assert created.status_code == 201, created.text
+    row = created.json()
+    assert row["action_summary"]["total"] == 2
+    assert row["action_summary"]["overdue"] == 1
+    assert row["goal_evaluation"]["at_risk"] is True
+    assert {action["id"] for action in row["plan_steps"]} == {"call-home", "practice"}
+
+    feed = client.get(
+        f"{BASE}/intervention-reminders",
+        headers=headers,
+        params={"course_offering_id": str(course.id)},
+    )
+    assert feed.status_code == 200, feed.text
+    kinds = {item["kind"] for item in feed.json()["reminders"]}
+    assert {"overdue_action", "goal_at_risk"} <= kinds
+
+    completed = client.post(
+        f"{BASE}/interventions/{row['id']}/actions/call-home/complete",
+        headers=headers,
+        json={"evidence": "Left a voicemail"},
+    )
+    assert completed.status_code == 200, completed.text
+    body = completed.json()
+    assert body["action_summary"]["done"] == 1
+    assert body["action_summary"]["overdue"] == 0
+    action = next(item for item in body["plan_steps"] if item["id"] == "call-home")
+    assert action["status"] == "done"
+    assert action["evidence"] == "Left a voicemail"
+    assert action["completed_at"] is not None
+
+    assert (
+        client.post(
+            f"{BASE}/interventions/{row['id']}/actions/call-home/complete",
+            headers=headers,
+            json={},
+        ).status_code
+        == 409
+    )
+
+    skipped = client.patch(
+        f"{BASE}/interventions/{row['id']}/actions/practice",
+        headers=headers,
+        json={"status": "skipped"},
+    )
+    assert skipped.status_code == 200, skipped.text
+    practice = next(item for item in skipped.json()["plan_steps"] if item["id"] == "practice")
+    assert practice["status"] == "skipped"
+    assert (
+        client.post(
+            f"{BASE}/interventions/{row['id']}/actions/practice/complete",
+            headers=headers,
+            json={},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.patch(
+            f"{BASE}/interventions/{row['id']}/actions/missing",
+            headers=headers,
+            json={"status": "done"},
+        ).status_code
+        == 404
+    )
+
+    history = client.get(f"{BASE}/interventions/{row['id']}/updates", headers=headers).json()
+    notes = [item["note"] for item in history]
+    assert any("Action completed" in note for note in notes)
+    assert any("Action updated" in note for note in notes)
+
+
 def test_default_templates_can_be_selected_as_intervention_templates(
     client, db, demo, auth_headers
 ):

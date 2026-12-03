@@ -9,6 +9,7 @@ import {
   HeartHandshake,
 } from "lucide-react";
 import { teacherApi } from "@/lib/api/teacher";
+import { interventionApi } from "@/lib/api/interventions";
 import { api } from "@/lib/api/client";
 import { useAuth } from "@/features/auth/context";
 import { PageHeader, MetricCard } from "@/components/common/domain";
@@ -26,6 +27,7 @@ export default function Dashboard() {
   const [selectedCourseId, setSelectedCourseId] = useState("");
   const [summary, setSummary] = useState(null);
   const [alerts, setAlerts] = useState(null);
+  const [reminders, setReminders] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
@@ -41,15 +43,17 @@ export default function Dashboard() {
       setClasses(cls || []);
       const activeId = courseId || selectedCourseId || cls?.[0]?.id || "";
       setSelectedCourseId(activeId);
-      const [a, s] = await Promise.allSettled([
+      const [a, s, r] = await Promise.allSettled([
         api("/teacher/alerts"),
         activeId ? teacherApi.summary(activeId) : Promise.resolve(null),
+        interventionApi.reminders(activeId),
       ]);
       if (id !== request.current) return;
       setAlerts(a.status === "fulfilled" ? a.value : null);
       setAlertsError(a.status === "rejected" ? a.reason : null);
       setSummary(s.status === "fulfilled" ? s.value : null);
       setSummaryError(s.status === "rejected" ? s.reason : null);
+      setReminders(r.status === "fulfilled" ? r.value : null);
     } catch (err) {
       if (id === request.current) setError(err);
     } finally {
@@ -76,6 +80,9 @@ export default function Dashboard() {
   if (error) return <ErrorState error={error} retry={refresh} />;
   const selectedCourse = classes.find((c) => c.id === selectedCourseId);
   const counts = summary?.counts || {};
+  const assessmentDate =
+    summary?.students?.find((student) => student.prediction_as_of_date)
+      ?.prediction_as_of_date || summary?.as_of_date;
   return (
     <div className="dashboard-page">
       <PageHeader
@@ -101,6 +108,27 @@ export default function Dashboard() {
           </Link>
         )}
       </PageHeader>
+      {reminders?.reminders?.length ? (
+        <Link
+          to="/teacher/interventions"
+          className="flex flex-wrap items-center gap-2 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-950 hover:bg-amber-100 transition-colors"
+        >
+          <CalendarDays size={15} className="text-amber-700" />
+          <strong>{reminders.reminders.length} support items need attention</strong>
+          <span className="text-amber-800">
+            {reminders.counts?.overdue_action
+              ? `${reminders.counts.overdue_action} overdue actions`
+              : ""}
+            {reminders.counts?.goal_at_risk
+              ? ` ${reminders.counts.goal_at_risk} goals at risk`
+              : ""}
+            {reminders.counts?.review_due
+              ? ` ${reminders.counts.review_due} reviews due`
+              : ""}
+          </span>
+          <span className="ml-auto font-semibold">Open support plans</span>
+        </Link>
+      ) : null}
       <div className="overview-grid">
         <div>
           {alertsError ? (
@@ -191,7 +219,7 @@ export default function Dashboard() {
                   ))}
                 </select>
               </div>
-              <span>Latest observation · {dateLabel(summary?.as_of_date)}</span>
+              <span>Assessment as of · {dateLabel(assessmentDate)}</span>
             </div>
             {summaryError ? (
               <ErrorState error={summaryError} retry={refresh} />

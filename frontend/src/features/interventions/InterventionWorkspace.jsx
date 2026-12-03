@@ -13,7 +13,7 @@ export function InterventionWorkspace({
 }) {
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [activeTemplate, setActiveTemplate] = useState(null);
+  const [activeRecommendation, setActiveRecommendation] = useState(null);
 
   const fetchPlans = async () => {
     try {
@@ -30,9 +30,10 @@ export function InterventionWorkspace({
     fetchPlans();
   }, [studentId, courseId]);
 
+  const recKey = (rec) => rec.template_id || `${rec.source}:${rec.name}`;
+
   return (
     <div className="space-y-6">
-      {/* Recommended Next Steps from Prediction */}
       {prediction?.recommendations?.length ? (
         <section className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-5 shadow-xs">
           <div className="flex items-center gap-2 mb-2">
@@ -42,27 +43,64 @@ export function InterventionWorkspace({
             </h3>
           </div>
           <p className="text-xs text-slate-600 mb-4">
-            Suggested based on primary temporal factors driving this student’s
-            risk probability.
+            Built from this student's measured signals. Each plan is a set of trackable actions with owners, due dates, and goal checks.
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {prediction.recommendations.map((rec) => (
               <div
-                key={rec.template_id}
+                key={recKey(rec)}
                 className="p-4 bg-white border border-amber-200/80 rounded-lg flex flex-col justify-between shadow-2xs hover:shadow-xs transition-shadow"
               >
                 <div>
-                  <h4 className="text-xs font-bold text-slate-900 mb-1">
-                    {rec.name}
-                  </h4>
-                  <p className="text-xs text-slate-600 leading-relaxed mb-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <h4 className="text-xs font-bold text-slate-900 mb-1">
+                      {rec.name}
+                    </h4>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span className="font-mono text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
+                        {rec.source === "dynamic_rules" ? "action plan" : "template"}
+                      </span>
+                      <span className="font-mono text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                        {typeof rec.match_score === "number" ? rec.match_score.toFixed(2) : "—"}
+                      </span>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed mb-2">
                     {rec.reason}
                   </p>
+                  {!!rec.breakdown?.length && (
+                    <div className="flex flex-wrap gap-1 mb-2">
+                      {rec.breakdown.map((item) => (
+                        <span
+                          key={`${item.factor}-${item.signal}`}
+                          className="font-mono text-[10px] text-slate-600 bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded"
+                          title={`${item.signal}: severity ${item.severity} × weight ${item.weight}`}
+                        >
+                          {item.factor.replace(/_/g, " ")} +{item.contribution?.toFixed?.(2) ?? item.contribution}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {!!(rec.actions?.length || rec.steps?.length) && (
+                    <ol className="list-decimal list-inside space-y-0.5 mb-2 text-[11px] text-slate-600">
+                      {(rec.actions?.length
+                        ? rec.actions.map((action) => action.title)
+                        : rec.steps
+                      ).map((step, index) => (
+                        <li key={index}>{step}</li>
+                      ))}
+                    </ol>
+                  )}
+                  {rec.success_metric && (
+                    <p className="text-[11px] font-medium text-emerald-800 mb-3">
+                      Success: {rec.success_metric}
+                    </p>
+                  )}
                 </div>
                 <button
                   type="button"
-                  onClick={() => setActiveTemplate(rec.template_id)}
+                  onClick={() => setActiveRecommendation(rec)}
                   className="self-start px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-md shadow-2xs transition-colors cursor-pointer"
                 >
                   Use this plan
@@ -71,9 +109,19 @@ export function InterventionWorkspace({
             ))}
           </div>
         </section>
+      ) : prediction ? (
+        <section className="bg-slate-50 border border-slate-200 rounded-xl p-5 shadow-xs">
+          <div className="flex items-center gap-2 mb-2">
+            <Sparkles size={16} className="text-slate-400" />
+            <h3 className="text-xs font-bold text-slate-800">Suggested next steps</h3>
+          </div>
+          <p className="text-xs text-slate-600">
+            No action plan clears the evidence threshold for this assessment. Review the
+            measured signals and create a plan manually if support is still needed.
+          </p>
+        </section>
       ) : null}
 
-      {/* Existing Plans Header & Button */}
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-sm font-bold text-slate-900">Support plans</h3>
@@ -84,7 +132,7 @@ export function InterventionWorkspace({
 
         <button
           type="button"
-          onClick={() => setActiveTemplate("")}
+          onClick={() => setActiveRecommendation({ template_id: "", source: "manual" })}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg shadow-xs cursor-pointer transition-colors"
         >
           <Plus size={14} />
@@ -108,17 +156,18 @@ export function InterventionWorkspace({
       ) : (
         <EmptyState
           title="No support plans created yet"
-          description="Initiate a plan based on the recommendation above or create a support plan."
+          description="Use a suggested plan above or create a custom plan."
         />
       )}
 
-      {activeTemplate !== null && (
+      {activeRecommendation !== null && (
         <InterventionEditor
           studentId={studentId}
           courseId={courseId}
           prediction={prediction}
-          templateId={activeTemplate}
-          onClose={() => setActiveTemplate(null)}
+          recommendation={activeRecommendation}
+          templateId={activeRecommendation.template_id || ""}
+          onClose={() => setActiveRecommendation(null)}
           onSaved={fetchPlans}
         />
       )}

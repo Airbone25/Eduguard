@@ -24,11 +24,37 @@ class Signal(BaseModel):
     message: str
 
 
+class RecommendationFactor(BaseModel):
+    factor: str
+    signal: str
+    severity: float
+    weight: float
+    contribution: float
+
+
+class RecommendationAction(BaseModel):
+    title: str
+    type: str = "custom"
+    owner: str = "teacher"
+    cadence: str | None = None
+    metric_key: str | None = None
+    offset_days: int = 0
+    block: str | None = None
+
+
 class Recommendation(BaseModel):
-    template_id: UUID
+    template_id: UUID | None = None
     name: str
+    description: str = ""
     match_score: float
     reason: str
+    breakdown: list[RecommendationFactor] = Field(default_factory=list)
+    steps: list[str] = Field(default_factory=list)
+    actions: list[RecommendationAction] = Field(default_factory=list)
+    success_metric: str | None = None
+    default_goal_definition: dict[str, float] = Field(default_factory=dict)
+    source: str = "template"
+    focus_areas: list[str] = Field(default_factory=list)
 
 
 class FeatureContribution(BaseModel):

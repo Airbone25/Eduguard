@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, GraduationCap, Plus } from "lucide-react";
+import { ArrowUpRight, Bell, GraduationCap, Plus } from "lucide-react";
 import { teacherApi } from "@/lib/api/teacher";
 import { interventionApi } from "@/lib/api/interventions";
 import { PageHeader } from "@/components/common/domain";
@@ -17,18 +17,21 @@ export default function Interventions() {
   const [courseFilter, setCourseFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [plans, setPlans] = useState([]);
+  const [reminders, setReminders] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const loadData = async () => {
     setError(null);
     try {
-      const [cls, plns] = await Promise.all([
+      const [cls, plns, rem] = await Promise.all([
         teacherApi.classes(),
         interventionApi.all(courseFilter, statusFilter),
+        interventionApi.reminders(courseFilter).catch(() => null),
       ]);
       setClasses(cls || []);
       setPlans(plns || []);
+      setReminders(rem);
     } catch (err) {
       setError(err);
     } finally {
@@ -54,6 +57,41 @@ export default function Interventions() {
         title="Support plans"
         description="Keep track of the next conversation, the shared goal, and the follow-through."
       />
+
+      {reminders?.reminders?.length ? (
+        <section className="p-4 bg-amber-50 border border-amber-200 rounded-xl shadow-xs">
+          <div className="flex items-center gap-2 mb-2">
+            <Bell size={15} className="text-amber-700" />
+            <h2 className="text-xs font-bold text-amber-950">
+              Needs attention ({reminders.reminders.length})
+            </h2>
+          </div>
+          <ul className="space-y-1.5">
+            {reminders.reminders.slice(0, 5).map((item, index) => (
+              <li
+                key={`${item.intervention_id}-${item.kind}-${item.action_id || index}`}
+                className="flex flex-wrap items-center gap-2 text-[11px] text-amber-950"
+              >
+                <span className="font-mono uppercase text-[10px] bg-white border border-amber-200 px-1.5 py-0.5 rounded">
+                  {item.kind.replace(/_/g, " ")}
+                </span>
+                <Link
+                  to={`/teacher/students/${item.student_id}?course=${item.course_offering_id}`}
+                  className="font-semibold hover:underline"
+                >
+                  {item.student_name}
+                </Link>
+                <span>{item.message}</span>
+              </li>
+            ))}
+          </ul>
+          {reminders.reminders.length > 5 && (
+            <p className="text-[11px] text-amber-800 mt-2">
+              {reminders.reminders.length - 5} more reminders across your plans.
+            </p>
+          )}
+        </section>
+      ) : null}
 
       {/* Filter toolbar */}
       <div className="p-4 bg-white border border-slate-200/90 rounded-xl shadow-xs flex flex-wrap items-center gap-3">
