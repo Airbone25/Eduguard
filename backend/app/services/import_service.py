@@ -15,6 +15,7 @@ from app.core.enums import EnrollmentStatus, Role
 from app.core.exceptions import APIError
 from app.core.security import hash_password
 from app.core.weekly_fields import COUNT_FIELDS
+from app.ml.model_loader import LoadedModel
 from app.models import (
     Classroom,
     CourseOffering,
@@ -35,7 +36,8 @@ MAX_ROWS = 100
 STUDENT_REQUIRED = {"email", "first_name", "last_name", "roll_number", "grade", "class_name"}
 STUDENT_HEADERS = (set(StudentCreate.model_fields) - {"grade_label"}) | {"grade", "class_name"}
 WEEKLY_REQUIRED = {"roll_number", "subject_code", "week_start"}
-WEEKLY_HEADERS = WEEKLY_REQUIRED | set(WeeklyData.model_fields)
+WEEKLY_METADATA = {"student_name"}
+WEEKLY_HEADERS = WEEKLY_REQUIRED | set(WeeklyData.model_fields) | WEEKLY_METADATA
 
 
 def issue(row: int, field: str, code: str, message: str) -> dict:
@@ -268,7 +270,9 @@ def validate_weekly(
             continue
         student, enrolled_at = matched
         values = {
-            k: v for k, v in raw.items() if k not in ("roll_number", "subject_code") and v != ""
+            k: v
+            for k, v in raw.items()
+            if k not in WEEKLY_REQUIRED | WEEKLY_METADATA and v != ""
         }
         invalid_count = False
         for field in (*COUNT_FIELDS, "student_confidence_score"):
@@ -376,6 +380,7 @@ def execute_import(
     course_id: UUID | None = None,
     enrolled_at: date | None = None,
     dry_run: bool = False,
+    model: LoadedModel | None = None,
 ) -> ImportResult:
     student_import = import_type == "students"
     rows, errors = parse_csv(
@@ -420,6 +425,10 @@ def execute_import(
                             staged, key=lambda r: (r.student_id, r.course_offering_id, r.week_start)
                         ):
                             write_one(db, actor, item, source="csv_import")
+                        if model is not None and staged:
+                            from app.services.prediction_service import refresh_predictions_for_records
+
+                            refresh_predictions_for_records(db, actor, staged, model)
                     db.flush()
             except IntegrityError:
                 # Concurrent conflicts roll back all data/audit writes but retain the job report.

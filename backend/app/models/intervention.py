@@ -7,6 +7,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -73,6 +74,12 @@ class Intervention(Identity, Tenant, Timestamps, Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     visibility_to_student: Mapped[bool] = mapped_column(default=False, server_default="false")
     goal_definition: Mapped[dict] = mapped_column(JSONB, default=dict)
+    plan_steps: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    success_metric: Mapped[str | None] = mapped_column(String(200))
+    recommendation_accepted: Mapped[bool | None]
+    outcome_attendance_delta: Mapped[float | None] = mapped_column(Numeric(8, 4))
+    outcome_score_delta: Mapped[float | None] = mapped_column(Numeric(8, 4))
+    outcome_recorded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[UUID]
 
 

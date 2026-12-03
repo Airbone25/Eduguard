@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Search, ArrowUpRight, CheckCircle2 } from "lucide-react";
 import { SupportBadge, TrendIndicator } from "@/components/common/domain";
-import { percent } from "@/lib/utils";
+import { dateLabel, percent } from "@/lib/utils";
 export function AttentionTable({ courseId, students = [] }) {
   const [search, setSearch] = useState("");
   const [supportFilter, setSupportFilter] = useState("all");
@@ -117,6 +117,11 @@ export function AttentionTable({ courseId, students = [] }) {
                     <p className="roster-observation">
                       {s.top_signal || "No observation summary yet"}
                     </p>
+                    {s.prediction_as_of_date && (
+                      <p className="roster-observation">
+                        Assessed {dateLabel(s.prediction_as_of_date)}
+                      </p>
+                    )}
                   </td>
                   <td>
                     <SupportBadge level={s.support_level} />

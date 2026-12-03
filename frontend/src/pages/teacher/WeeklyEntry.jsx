@@ -188,7 +188,7 @@ export default function WeeklyEntry() {
     setSubmitting(true);
     try {
       const payload = weeklyPayload(records, courseId, week);
-      await api("/teacher/weekly-records", {
+      await api("/teacher/weekly-records/batch", {
         method: "POST",
         body: JSON.stringify(payload),
       });

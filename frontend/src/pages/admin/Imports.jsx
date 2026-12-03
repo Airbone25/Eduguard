@@ -191,7 +191,7 @@ export default function Imports() {
         <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-lg text-[11px] text-slate-500 leading-relaxed font-mono">
           {kind === "students"
             ? "Required header: email, first_name, last_name, roll_number, grade, class_name. Optional: password."
-            : "Required header: roll_number, subject_code, week_start, classes_held, classes_attended, assessment_avg_score."}
+            : "Required header: roll_number, subject_code, week_start, classes_held, classes_attended, assessment_avg_score. Optional: student_name."}
         </div>
 
         {parseError && (

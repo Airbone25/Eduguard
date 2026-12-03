@@ -1,14 +1,19 @@
 from datetime import date
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_school_admin
 from app.db.session import get_db
+from app.ml.model_loader import LoadedModel
 from app.models import User
 from app.schemas.import_job import ImportReport, ImportResult
 from app.services import import_service as service
+
+
+def current_model(request: Request) -> LoadedModel | None:
+    return getattr(request.app.state, "model", None)
 
 router = APIRouter(prefix="/admin/imports", tags=["CSV imports"])
 
@@ -44,6 +49,7 @@ def weekly(
     dry_run: bool = Form(False),
     admin: User = Depends(require_school_admin),
     db: Session = Depends(get_db),
+    model: LoadedModel | None = Depends(current_model),
 ):
     response.headers["Cache-Control"] = "no-store"
     return service.execute_import(
@@ -54,6 +60,7 @@ def weekly(
         "weekly_records",
         course_id=course_offering_id,
         dry_run=dry_run,
+        model=model,
     )
 
 

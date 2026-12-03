@@ -1,15 +1,20 @@
 from datetime import date
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_teacher
 from app.core.exceptions import APIError
 from app.db.session import get_db
+from app.ml.model_loader import LoadedModel
 from app.models import User
 from app.schemas.weekly_record import WeeklyBatch, WeeklyItem, WeeklyPut, WeeklyResponse
 from app.services import weekly_record_service as service
+
+
+def current_model(request: Request) -> LoadedModel | None:
+    return getattr(request.app.state, "model", None)
 
 router = APIRouter(prefix="/teacher", tags=["weekly records"])
 
@@ -21,11 +26,12 @@ def put_record(
     data: WeeklyPut,
     teacher: User = Depends(require_teacher),
     db: Session = Depends(get_db),
+    model: LoadedModel | None = Depends(current_model),
 ):
     if week_start.weekday() != 0:
         raise APIError(422, "INVALID_WEEK_START", "week_start must be a Monday.")
     item = WeeklyItem(student_id=student_id, week_start=week_start, **data.model_dump())
-    return service.save_records(db, teacher, [item])[0]
+    return service.save_records(db, teacher, [item], model=model)[0]
 
 
 @router.get("/students/{student_id}/weekly-records", response_model=list[WeeklyResponse])
@@ -46,6 +52,9 @@ def get_records(
 
 @router.post("/weekly-records/batch", response_model=list[WeeklyResponse])
 def batch(
-    data: WeeklyBatch, teacher: User = Depends(require_teacher), db: Session = Depends(get_db)
+    data: WeeklyBatch,
+    teacher: User = Depends(require_teacher),
+    db: Session = Depends(get_db),
+    model: LoadedModel | None = Depends(current_model),
 ):
-    return service.save_records(db, teacher, data.records)
+    return service.save_records(db, teacher, data.records, model=model)

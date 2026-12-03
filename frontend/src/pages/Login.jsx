@@ -149,20 +149,24 @@ export default function Login() {
             Need an account? Contact your school administrator.
           </p>
           <section className="demo-picker">
-            <h3>Take a look around</h3>
-            <p>Explore a demo with synthetic student records.</p>
+            <h3>Explore Spring Days School</h3>
+            <p>Open a seeded account with real predictions and support suggestions.</p>
             <div>
               {[
-                ["teacher", "Teacher", BookOpen],
-                ["admin", "Admin", Users],
-                ["student", "Student", GraduationCap],
-              ].map(([id, label, Icon]) => (
+                ["teacher", "Teacher", BookOpen, "teacher1@springdays.edu", "teacher123"],
+                ["admin", "Admin", Users, "admin@springdays.edu", "admin123"],
+                ["student", "Student", GraduationCap, "student001@springdays.edu", "student123"],
+              ].map(([id, label, Icon, email, password]) => (
                 <button
                   key={id}
                   className="demo-role"
                   disabled={submitting}
                   onClick={() =>
-                    signIn({ email: `${id}@demo.edu`, demo: true })
+                    signIn({
+                      school_slug: "spring-days",
+                      email,
+                      password,
+                    })
                   }
                 >
                   <Icon size={19} strokeWidth={1.6} />
@@ -171,7 +175,7 @@ export default function Login() {
                 </button>
               ))}
             </div>
-            <small>Demo changes are not saved. No real student data.</small>
+            <small>Seeded demo data. Changes are saved.</small>
           </section>
         </div>
         <p className="login-bottom">

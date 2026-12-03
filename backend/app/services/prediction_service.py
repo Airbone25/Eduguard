@@ -161,7 +161,7 @@ def predict_one(
         risk_level=output["risk_level"],
         at_risk=output["at_risk"],
         explanations=signals,
-        recommendations=recommend(db, teacher.school_id, signals),
+        recommendations=recommend(db, teacher.school_id, signals, built.features),
     )
     db.add(row)
     db.flush()
@@ -200,11 +200,34 @@ def predict_class(
                 "CLASS_BATCH_TOO_LARGE",
                 "Synchronous class prediction is limited to 100 students.",
             )
-        result = [
-            predict_one(db, teacher, student.id, course_id, as_of_date, model)
-            for student in students
-        ]
+        result = []
+        for student in students:
+            try:
+                result.append(predict_one(db, teacher, student.id, course_id, as_of_date, model))
+            except APIError as exc:
+                if exc.code == "INSUFFICIENT_HISTORY":
+                    continue
+                raise
     return result
+
+
+def refresh_predictions_for_records(
+    db: Session, actor: User, records: list, model: LoadedModel
+) -> list[PredictionResponse]:
+    pairs = {
+        (record.student_id, record.course_offering_id, record.week_start)
+        for record in records
+    }
+    refreshed = []
+    for student_id, course_id, as_of_date in sorted(
+        pairs, key=lambda item: (str(item[1]), str(item[0]), item[2])
+    ):
+        try:
+            refreshed.append(predict_one(db, actor, student_id, course_id, as_of_date, model))
+        except APIError:
+            # Keep mark uploads successful even if a prediction cannot be refreshed.
+            continue
+    return refreshed
 
 
 def list_predictions(

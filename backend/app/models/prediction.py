@@ -124,3 +124,6 @@ class InterventionTemplate(Identity, Timestamps, Base):
     tags: Mapped[dict] = mapped_column(JSONB)
     default_duration_days: Mapped[int | None]
     is_active: Mapped[bool] = mapped_column(default=True, server_default="true")
+    steps: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    success_metric: Mapped[str | None] = mapped_column(String(200))
+    default_goal_definition: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
