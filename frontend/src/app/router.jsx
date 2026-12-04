@@ -1,9 +1,10 @@
 import React, { lazy, Suspense } from "react";
-import { BrowserRouter, Route, Routes, Link } from "react-router-dom";
+import { Route, Routes, Link } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { ProtectedRoute, RoleRoute, HomeRedirect } from "@/features/auth/guards";
 import { LoadingSkeleton } from "@/components/common/states";
 
+const Cover = lazy(() => import("@/pages/Cover"));
 const Login = lazy(() => import("@/pages/Login"));
 const TeacherDashboard = lazy(() => import("@/pages/teacher/Dashboard"));
 const TeacherClasses = lazy(() => import("@/pages/teacher/Classes"));
@@ -31,10 +32,11 @@ export function AppRouter() {
       }
     >
       <Routes>
+        <Route path="/" element={<Cover />} />
         <Route path="/login" element={<Login />} />
 
         <Route element={<ProtectedRoute />}>
-          <Route path="/" element={<HomeRedirect />} />
+          <Route path="/workspace" element={<HomeRedirect />} />
 
           {/* Teacher Routes */}
           <Route element={<RoleRoute role="teacher" />}>

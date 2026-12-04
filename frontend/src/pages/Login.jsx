@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import {
+  ArrowLeft,
   ArrowRight,
   Eye,
   EyeOff,
@@ -32,7 +33,7 @@ export default function Login() {
     } catch (err) {
       setServerError(
         err?.message ||
-          "Sign-in failed. Check your school code, email, and password.",
+        "Sign-in failed. Check your school code, email, and password.",
       );
     } finally {
       setSubmitting(false);
@@ -75,6 +76,10 @@ export default function Login() {
       </section>
       <main className="login-main">
         <div className="login-form-wrap">
+          <Link to="/" className="text-link login-back-link">
+            <ArrowLeft size={14} />
+            Back to overview
+          </Link>
           <h2>Welcome to EduGuard.</h2>
           <p className="login-intro">Sign in to your school workspace.</p>
           {auth.logoutWarning && (
