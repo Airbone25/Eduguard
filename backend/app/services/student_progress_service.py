@@ -125,11 +125,12 @@ def progress_for_student(
     output = []
     for course, classroom_name, subject_name, subject_code in courses:
         rows = histories[course.id]
-        features = history_features(rows, as_of_date).features
-        current = next((r for r in rows if r.week_start == week_anchor(as_of_date)), None)
+        measured_day = rows[-1].week_start if rows else as_of_date
+        features = history_features(rows, measured_day).features
+        current = rows[-1] if rows else None
         total = current.assignment_count if current else None
         completed = current.assignments_completed if current else None
-        streak = on_time_streak(rows, as_of_date)
+        streak = on_time_streak(rows, measured_day)
         events = []
         for key, code in (
             ("attendance_change_4wk", "attendance_improvement"),

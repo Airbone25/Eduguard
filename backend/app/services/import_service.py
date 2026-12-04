@@ -285,7 +285,12 @@ def validate_weekly(
         if invalid_count:
             continue
         try:
-            item = WeeklyItem(student_id=student.id, course_offering_id=course_id, **values)
+            item = WeeklyItem(
+                student_id=student.id,
+                course_offering_id=course_id,
+                week_start=raw["week_start"],
+                **values,
+            )
         except ValidationError as exc:
             errors.extend(validation_issues(number, exc))
             continue
@@ -426,7 +431,9 @@ def execute_import(
                         ):
                             write_one(db, actor, item, source="csv_import")
                         if model is not None and staged:
-                            from app.services.prediction_service import refresh_predictions_for_records
+                            from app.services.prediction_service import (
+                                refresh_predictions_for_records,
+                            )
 
                             refresh_predictions_for_records(db, actor, staged, model)
                     db.flush()
